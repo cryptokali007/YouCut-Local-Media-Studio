@@ -57,6 +57,39 @@ def safe_text(text):
     return text.replace('\\', '／').replace('{', '(').replace('}', ')').replace('\n', r'\N')
 
 
+def _highlight_timing(cue, original):
+    """Reuse word boundaries only when they cover exactly the edited tokens."""
+    tokens = cue['text'].split()
+    start, end = cue['start'], cue['end']
+    try:
+        words = original['words']
+        if (words and len(words) == len(tokens)
+                and abs(float(original['start']) - start) < .02
+                and abs(float(original['end']) - end) < .02):
+            timed = []
+            for token, word in zip(tokens, words):
+                if word['word'].strip() != token:
+                    break
+                left, right = float(word['start']), float(word['end'])
+                if not (math.isfinite(left) and math.isfinite(right)):
+                    break
+                left, right = max(start, left), min(end, right)
+                # ASS timestamps have centisecond resolution. Duplicate starts
+                # or empty ranges can make the active word disappear.
+                if (round(left * 100) >= round(right * 100) or
+                        (timed and round(left * 100) <= round(timed[-1]['start'] * 100))):
+                    break
+                timed.append(dict(text=token, start=left, end=right))
+            else:
+                return timed
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        # A saved project can have incomplete optional transcription metadata.
+        pass
+    span = (end - start) / max(1, len(tokens))
+    return [dict(text=token, start=start + i * span, end=start + (i + 1) * span)
+            for i, token in enumerate(tokens)]
+
+
 def make_ass(segments, width, height, style='Highlight', font_size=48, position='Bottom', words=None):
     size = max(16, round(font_size * height / 1080))
     margin = round(height * 0.09)
@@ -84,19 +117,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if style != 'Highlight':
             event(segment['start'], segment['end'], safe_text(segment['text']))
             continue
-        tokens = segment['text'].split()
-        original = words[index].get('words', []) if words and index < len(words) else []
-        matches = ' '.join(w.get('word', '').strip() for w in original)
-        unchanged_times = (words and index < len(words) and
-                           abs(words[index]['start']-segment['start']) < .02 and
-                           abs(words[index]['end']-segment['end']) < .02)
-        if matches.split() == tokens and original and unchanged_times:
-            timed = [dict(text=t, start=max(segment['start'], float(w['start'])),
-                          end=min(segment['end'], float(w['end']))) for t, w in zip(tokens, original)]
-        else:
-            span = (segment['end'] - segment['start']) / max(1, len(tokens))
-            timed = [dict(text=t, start=segment['start'] + i * span,
-                          end=segment['start'] + (i + 1) * span) for i, t in enumerate(tokens)]
+        original = words[index] if words and index < len(words) else {}
+        timed = _highlight_timing(segment, original)
         for base in range(0, len(timed), 6):
             group = timed[base:base + 6]
             for j, word in enumerate(group):

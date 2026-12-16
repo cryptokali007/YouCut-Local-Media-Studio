@@ -1,6 +1,24 @@
 # YouCutOwn Studio project status
 
-Updated 2026-10-23 (America/Los_Angeles).
+Updated 2026-12-16 (America/Los_Angeles).
+
+## 1.0.1 media fixes
+
+- Highlighted captions now keep the full cue when speech metadata groups words,
+  has empty entries, or gives invalid times. Verified word timing is retained
+  when each token matches. Other cases use the edited cue's time range.
+- Crossfades normalize both decoded inputs to the 30 fps editing clock. This
+  fixes FFmpeg 7.1.6 rejecting a 24 fps landscape clip plus a silent 25 fps
+  portrait clip with an unknown filter input rate.
+- Regression results on Linux with Python 3.12 and FFmpeg 7.1.6 included all
+  six new caption tests, five setup tests, nine image checks, 17 core media
+  exports and the recovery suite. The 3 s and 2 s clips with 0.4 s overlap
+  yielded 4.6 s of decodable video. The Windows-only runtime test was skipped
+  locally. The [Windows workflow](https://github.com/cryptokali007/YouCut-Local-Media-Studio/actions/workflows/windows.yml)
+  tests the extracted source ZIP and native UI. No fresh GPU or model inference
+  run is claimed for this patch.
+
+## Original 1.0.0 validation and distribution (2026-10-23)
 
 - Public project: YouCutOwn Studio; dedicated original repository
   https://github.com/cryptokali007/YouCut-Local-Media-Studio.
