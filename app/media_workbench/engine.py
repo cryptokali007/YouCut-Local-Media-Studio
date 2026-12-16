@@ -296,7 +296,10 @@ class Job:
         current, total = parts[0], durations[0]
         for i in range(1, len(parts)):
             out = self.work / f'merged-{i:04}.mp4'
-            graph = (f'[0:v]settb=AVTB,setpts=PTS-STARTPTS[a];[1:v]settb=AVTB,setpts=PTS-STARTPTS[b];'
+            # Intermediate MP4 time bases can obscure the constant rate on
+            # decode. Give both xfade inputs the same explicit frame clock.
+            clock = 'setpts=PTS-STARTPTS,fps=30,settb=AVTB'
+            graph = (f'[0:v]{clock}[a];[1:v]{clock}[b];'
                      f'[a][b]xfade=transition={transition}:duration={overlap}:offset={total-overlap}[v];'
                      f'[0:a][1:a]acrossfade=d={overlap}[audio]')
             total += durations[i] - overlap
