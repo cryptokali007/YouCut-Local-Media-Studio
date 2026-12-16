@@ -56,3 +56,49 @@ jobs:
             YouCutOwn Studio/app/logs/
             YouCutOwn Studio/app/work/**/*.log
           retention-days: 7
+
+  release-source:
+    name: Publish a tested source ZIP on version changes
+    needs: windows
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Package and verify the versioned Windows source distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version_file=app/media_workbench/__init__.py
+          if git diff --quiet HEAD^ HEAD -- "$version_file"; then exit 0; fi
+          version="$(python3 -c 'import ast, sys; print(ast.literal_eval(ast.parse(open(sys.argv[1], encoding="utf-8").read()).body[-1].value))' "$version_file")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          root="YouCutOwn-Studio-$tag"
+          asset="$root-source.zip"
+          git archive --format=zip --prefix="$root/" --output="$asset" HEAD
+          unzip -tq "$asset"
+          unzip -Z1 "$asset" > members.txt
+          for path in windows.bat Install.bat app/app.py LICENSE; do
+            grep -Fx "$root/$path" members.txt
+          done
+          sha256sum "$asset" > SHA256SUMS.txt
+          gh release create "$tag" --target "$GITHUB_SHA" --title "YouCutOwn Studio $version" \
+            --generate-notes --notes "Download **$asset** below, extract the whole folder, then double-click **windows.bat** on Windows x64. First setup downloads the runtime, tools and models. See the README for setup and offline use." \
+            "$asset" SHA256SUMS.txt
+          mkdir verify
+          cd verify
+          for item in "$asset" SHA256SUMS.txt; do
+            curl --disable --fail --silent --show-error --location --retry 4 --retry-all-errors \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$item" -o "$item"
+          done
+          sha256sum --check SHA256SUMS.txt
+          unzip -tq "$asset"
